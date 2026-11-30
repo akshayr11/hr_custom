@@ -49,7 +49,7 @@ frappe.query_reports["ID Expiry"] = {
 			fieldname: "status",
 			label: __("Employee Status"),
 			fieldtype: "Select",
-			options: ["", "Active", "Inactive", "Suspended", "Left"],
+			options: ["", "Active", "End of Service Initiated", "Inactive", "Suspended", "Left"],
 			default: "Active",
 		},
 	],

@@ -47,6 +47,7 @@ app_license = "mit"
 doctype_js = {
 	"Service Request": "public/js/service_request.js",
 	"Gratuity": "public/js/gratuity.js",
+	"Job Requisition": "public/js/job_requisition.js",
 	"Employee": "public/js/employee.js",
 	"Employee Promotion": "public/js/employee_promotion.js",
 	"Loan Repayment Schedule": "public/js/loan_repayment_schedule.js",
@@ -270,6 +271,8 @@ doc_events = {
 # 	"Task": "hr_custom.custom.task.CustomTaskMixin"
 # }
 extend_doctype_class = {
+	# End of Service Initiated status (set from the Relieving Date)
+	"Employee": "hr_custom.overrides.employee.EmployeeMixin",
 	"Payroll Entry": "hr_custom.overrides.payroll_entry.PayrollEntryMixin",
 	"Salary Structure Assignment": "hr_custom.overrides.salary_structure_assignment.SalaryStructureAssignmentMixin",
 	"Salary Slip": "hr_custom.overrides.salary_structure_assignment.SalarySlipMixin",
@@ -290,7 +293,13 @@ extend_doctype_class = {
 # override_whitelisted_methods = {
 # 	"frappe.desk.doctype.event.event.get_events": "hr_custom.event.get_events"
 # }
+
+# employee search: End of Service Initiated employees as well (hr_custom.overrides.employee)
+before_request = ["hr_custom.overrides.employee.patch_employee_query"]
+
 override_whitelisted_methods = {
+	# employee search: End of Service Initiated employees as well as Active / Suspended
+	"erpnext.controllers.queries.employee_query": "hr_custom.overrides.employee.employee_query",
 	"hrms.hr.doctype.job_offer.job_offer.make_employee": "hr_custom.overrides.job_applicant.make_employee_from_job_offer",
 	"hrms.hr.doctype.employee_onboarding.employee_onboarding.make_employee": "hr_custom.overrides.job_applicant.make_employee_from_onboarding",
 }

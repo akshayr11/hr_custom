@@ -13,7 +13,12 @@ slips of the month.
   - Gratuity: the month's gratuity provision for Expats (gratuity at month end - gratuity at the
     end of the previous month, with the EOS Statement calculation on the full month basic).
   - Leave Salary: full month basic (or gross) / 30 x leave days per year / 12.
+  - Visa Cost: the employee's visa cost for 2 years (Employee, Salary tab) / 24.
+  - Medical Insurance Cost: the employee's yearly insurance cost for the family (Employee,
+    Insurance tab: its total, else the sum of its insurance table) / 12.
+  - GSM: the credit limit of the employee's GSM Number(s).
   - The others: 0.
+  The Employee / GSM Number fields are the site's own, found by their labels (get_employee_costs).
 * Total CTC = Gross + the company's costs. Amounts already in Gross (earnings of the slip) and
   the employee's own contributions (deductions of the slip) are not added again.
 """
@@ -53,6 +58,11 @@ EMPLOYEE_SHARE = ("Employee Contr PASI",)
 # classifier column (Payroll Additions and Deductions) used when a column has no settings
 DEFAULT_SLIP_COLUMN = {"Employee Contr PASI": "PASI", "Security Fund": "Sec Fund", "Air Fare": "Airfare"}
 DAYS_IN_MONTH = 30
+VISA_MONTHS = 24  # the visa cost on the Employee is for 2 years
+INSURANCE_MONTHS = 12  # the insurance cost on the Employee is for the year
+GSM_DOCTYPE = "GSM Number"
+# GSM Numbers in these statuses are not charged
+GSM_CLOSED_STATUSES = ("inactive", "closed", "cancelled", "disconnected", "returned", "terminated", "suspended")
 
 
 def key(label):
@@ -102,6 +112,7 @@ def get_data(filters):
 	if not slips:
 		return []
 	details = get_slip_details([d.salary_slip for d in slips])
+	employee_costs = get_employee_costs([d.employee for d in slips])
 	settings = frappe.get_cached_doc("Employee CTC Settings")
 	classify = get_classifier()
 
@@ -110,11 +121,12 @@ def get_data(filters):
 		category = slip.get("employee_category") or get_employee_category(slip.nationality)
 		if filters.employee_category in ("Omani", "Expat") and category != filters.employee_category:
 			continue
-		data.append(get_row(slip, category, details.get(slip.salary_slip, []), settings, classify, start, end, currency))
+		row = get_row(slip, category, details.get(slip.salary_slip, []), settings, classify, start, end, currency, employee_costs.get(slip.employee, {}))
+		data.append(row)
 	return data
 
 
-def get_row(slip, category, details, settings, classify, start, end, currency):
+def get_row(slip, category, details, settings, classify, start, end, currency, employee_cost):
 	row = frappe._dict(
 		location=slip.location,
 		employee=slip.employee,
@@ -156,6 +168,8 @@ def get_row(slip, category, details, settings, classify, start, end, currency):
 		elif label == "Leave Salary":
 			basis = full_gross if settings.leave_salary_based_on == "Gross Salary" else full_basic
 			amount = cost = basis / DAYS_IN_MONTH * flt(settings.leave_days_per_year) / 12
+		elif label in employee_cost:
+			amount = cost = flt(employee_cost[label])
 
 		row[key(label)] = flt(amount, 3)
 		if label not in EMPLOYEE_SHARE:
@@ -294,3 +308,100 @@ def get_slip_details(salary_slips):
 	for d in rows:
 		details.setdefault(d.parent, []).append(d)
 	return details
+
+
+# ---- costs kept on the Employee / GSM Number (the site's own fields, found by label) ----
+
+
+def find_field(meta, *words, fieldtypes=("Currency", "Float", "Int"), prefer=None):
+	"""First field of the types whose label (or name) has all the words; one with `prefer` first."""
+	matches = [
+		df
+		for df in meta.fields
+		if df.fieldtype in fieldtypes
+		and all(w in f"{df.label or ''} {df.fieldname}".lower() for w in words)
+	]
+	if prefer:
+		matches.sort(key=lambda df: prefer not in f"{df.label or ''} {df.fieldname}".lower())
+	return matches[0] if matches else None
+
+
+def get_employee_cost_fields():
+	"""{column: how to read it}: Visa Cost / Medical Insurance Cost from Employee fields (or the
+	insurance table), GSM from GSM Number."""
+	meta = frappe.get_meta("Employee")
+	fields = {}
+
+	visa = find_field(meta, "visa", "cost") or find_field(meta, "visa", "amount") or find_field(meta, "visa", "fee")
+	if visa:
+		fields["Visa Cost"] = ("field", visa.fieldname, VISA_MONTHS)
+
+	insurance = find_field(meta, "insurance", "cost", prefer="total") or find_field(
+		meta, "insurance", "premium", prefer="total"
+	) or find_field(meta, "insurance", "total") or find_field(meta, "insurance", "amount")
+	if insurance:
+		fields["Medical Insurance Cost"] = ("field", insurance.fieldname, INSURANCE_MONTHS)
+	else:
+		for df in meta.get_table_fields():
+			child = frappe.get_meta(df.options)
+			if "insurance" not in f"{df.label or ''} {df.fieldname} {df.options}".lower():
+				continue
+			amount = find_field(child, "cost") or find_field(child, "premium") or find_field(child, "amount")
+			if amount:
+				fields["Medical Insurance Cost"] = ("table", (df.options, df.fieldname, amount.fieldname), INSURANCE_MONTHS)
+				break
+
+	if frappe.db.exists("DocType", GSM_DOCTYPE):
+		gsm = frappe.get_meta(GSM_DOCTYPE)
+		employee = next((df for df in gsm.fields if df.fieldtype == "Link" and df.options == "Employee"), None)
+		limit = find_field(gsm, "credit", "limit") or find_field(gsm, "limit")
+		if employee and limit:
+			fields["GSM"] = ("gsm", (employee.fieldname, limit.fieldname), 1)
+	return fields
+
+
+def get_employee_costs(employees):
+	"""{employee: {column: monthly amount}}"""
+	costs = {e: {} for e in employees}
+	if not employees:
+		return costs
+
+	for column, (source, spec, months) in get_employee_cost_fields().items():
+		if source == "field":
+			values = dict(
+				frappe.get_all("Employee", filters={"name": ("in", employees)}, fields=["name", spec], as_list=True)
+			)
+		elif source == "table":
+			child, parentfield, fieldname = spec
+			values = {}
+			for d in frappe.get_all(
+				child,
+				filters={"parenttype": "Employee", "parentfield": parentfield, "parent": ("in", employees)},
+				fields=["parent", fieldname],
+				as_list=True,
+			):
+				values[d[0]] = flt(values.get(d[0])) + flt(d[1])
+		else:  # gsm
+			employee_field, limit_field = spec
+			meta = frappe.get_meta(GSM_DOCTYPE)
+			filters = {employee_field: ("in", employees)}
+			if meta.has_field("disabled"):
+				filters["disabled"] = 0
+			fields = [employee_field, limit_field] + (["status"] if meta.has_field("status") else [])
+			values = {}
+			for d in frappe.get_all(GSM_DOCTYPE, filters=filters, fields=fields, as_list=True):
+				if len(d) > 2 and (d[2] or "").strip().lower() in GSM_CLOSED_STATUSES:
+					continue
+				values[d[0]] = flt(values.get(d[0])) + flt(d[1])
+
+		for employee, value in values.items():
+			if employee in costs and flt(value):
+				costs[employee][column] = flt(value) / months
+	return costs
+
+
+@frappe.whitelist()
+def get_cost_sources():
+	"""Which Employee / GSM Number fields the report reads (to check them on a site)."""
+	frappe.only_for(("System Manager", "HR Manager"))
+	return {column: [source, str(spec), months] for column, (source, spec, months) in get_employee_cost_fields().items()}

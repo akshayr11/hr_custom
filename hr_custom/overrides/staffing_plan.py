@@ -28,8 +28,26 @@ APPROVED_STATUS = "Open & Approved"
 RELEASED_STATUSES = ("Rejected", "Cancelled")
 
 
-def is_non_budgeted_requisition(job_requisition):
+def get_current_requisition(job_requisition):
+	"""The requisition, or its latest amendment when it was cancelled and amended (e.g. an opening
+	still linked to HR-HIREQ-00047 while HR-HIREQ-00047-1 is the one in force)."""
 	if not job_requisition or not frappe.db.exists("Job Requisition", job_requisition):
+		return None
+	if not frappe.get_meta("Job Requisition").has_field("amended_from"):
+		return job_requisition
+	seen = {job_requisition}
+	while frappe.db.get_value("Job Requisition", job_requisition, "docstatus") == 2:
+		amendment = frappe.db.get_value("Job Requisition", {"amended_from": job_requisition}, "name")
+		if not amendment or amendment in seen:
+			break
+		seen.add(amendment)
+		job_requisition = amendment
+	return job_requisition
+
+
+def is_non_budgeted_requisition(job_requisition):
+	job_requisition = get_current_requisition(job_requisition)
+	if not job_requisition:
 		return False
 	budgeted, _justification = get_fields(frappe.get_meta("Job Requisition"))
 	if not budgeted:
@@ -56,7 +74,8 @@ def is_non_budgeted_hire(job_applicant=None, job_opening=None):
 
 def is_budgeted_requisition(job_requisition):
 	"""True when the requisition says Budgeted = Yes (False without a Budgeted field)."""
-	if not job_requisition or not frappe.db.exists("Job Requisition", job_requisition):
+	job_requisition = get_current_requisition(job_requisition)
+	if not job_requisition:
 		return False
 	budgeted, _justification = get_fields(frappe.get_meta("Job Requisition"))
 	if not budgeted:
@@ -99,7 +118,19 @@ class JobOpeningMixin:
 		return super().validate_current_vacancies()
 
 
+def get_staffing_plan_fields(meta):
+	"""The doctype's links to Staffing Plan (the site's own fields, e.g. on Job Offer)."""
+	return [df.fieldname for df in meta.fields if df.fieldtype == "Link" and df.options == "Staffing Plan"]
+
+
 class JobOfferMixin:
+	def validate(self):
+		super().validate()
+		if is_non_budgeted_hire(self.job_applicant):
+			# not budgeted: no Staffing Plan, however it was filled (client script, fetch, by hand)
+			for fieldname in get_staffing_plan_fields(self.meta):
+				self.set(fieldname, None)
+
 	def validate_vacancies(self):
 		if is_non_budgeted_hire(self.job_applicant):
 			return

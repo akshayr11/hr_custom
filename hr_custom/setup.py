@@ -425,6 +425,12 @@ def make_full_and_final_fields():
 	full_and_final_payment.make_fields()
 
 
+def make_employee_status():
+	from hr_custom.overrides.employee import make_status
+
+	make_status()
+
+
 def make_gratuity_fields():
 	from hr_custom.overrides.gratuity import make_fields
 

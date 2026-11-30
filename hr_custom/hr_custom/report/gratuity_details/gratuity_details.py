@@ -157,7 +157,7 @@ def get_employees(filters):
 	if filters.employee:
 		conditions["name"] = filters.employee
 	else:
-		conditions["status"] = "Active"
+		conditions["status"] = ("in", ["Active", "End of Service Initiated"])
 	if filters.department:
 		conditions["department"] = filters.department
 

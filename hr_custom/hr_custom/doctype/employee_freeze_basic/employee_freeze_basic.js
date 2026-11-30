@@ -3,6 +3,6 @@
 
 frappe.ui.form.on("Employee Freeze Basic", {
 	setup(frm) {
-		frm.set_query("employee", () => ({ filters: { status: "Active" } }));
+		frm.set_query("employee", () => ({ filters: { status: ["in", ["Active", "End of Service Initiated"]] } }));
 	},
 });
