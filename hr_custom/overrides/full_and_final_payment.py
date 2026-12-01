@@ -135,10 +135,8 @@ def make_payment(statement: str, amount: float):
 	return jv
 
 
-def update_payment_status(statement_name):
-	doc = frappe.get_doc(FNF, statement_name)
-	if doc.docstatus != 1 or not doc.meta.has_field("paid_amount"):
-		return
+def get_payment_status(doc):
+	"""(paid, outstanding, status) of a submitted statement from its journal entries."""
 	net = get_net(get_settlement_lines(doc))
 	_posted, paid = get_posted_lines(doc.name)
 	paid = flt(paid, precision())
@@ -150,9 +148,62 @@ def update_payment_status(statement_name):
 		status = "Partly Paid"
 	else:
 		status = "Unpaid"
-	doc.db_set({"paid_amount": paid, "outstanding_amount": max(outstanding, 0), "status": status})
+	return paid, max(outstanding, 0), status
+
+
+def update_payment_status(statement_name):
+	doc = frappe.get_doc(FNF, statement_name)
+	if doc.docstatus != 1 or not doc.meta.has_field("paid_amount"):
+		return
+	paid, outstanding, status = get_payment_status(doc)
+	doc.db_set({"paid_amount": paid, "outstanding_amount": outstanding, "status": status})
 	update_linked_payable_documents(doc)
 	doc.notify_update()
+
+
+def update_existing_statements(apply=0):
+	"""One-off: Paid / Outstanding Amount of the statements submitted before those fields existed
+	(they show 0 / 0). Dry run by default:
+	    bench --site <site> execute hr_custom.overrides.full_and_final_payment.update_existing_statements
+	    ... --kwargs "{'apply': 1}"
+	The status is only changed from Unpaid (never takes a Paid statement back); Gratuities are not
+	touched. Gratuities / Leave Encashments in more than one statement are listed."""
+	apply = frappe.utils.cint(apply)
+	if not frappe.get_meta(FNF).has_field("paid_amount"):
+		print("Full and Final Statement has no Paid Amount field: run hr_custom.overrides.full_and_final_payment.make_fields first")
+		return
+	changes = 0
+	for name in frappe.get_all(FNF, filters={"docstatus": 1}, pluck="name", order_by="creation"):
+		doc = frappe.get_doc(FNF, name)
+		try:
+			paid, outstanding, status = get_payment_status(doc)
+		except Exception as e:
+			print(f"{name}: could not work out ({e})")
+			continue
+		if doc.status != "Unpaid" and status != doc.status:
+			status = doc.status  # e.g. marked Paid by a payment made without a reference to the statement
+		if (flt(doc.paid_amount), flt(doc.outstanding_amount), doc.status) == (paid, outstanding, status):
+			continue
+		changes += 1
+		print(f"{name} {doc.employee_name}: paid {flt(doc.paid_amount)} -> {paid}, outstanding {flt(doc.outstanding_amount)} -> {outstanding}, status {doc.status} -> {status}")
+		if apply:
+			doc.db_set({"paid_amount": paid, "outstanding_amount": outstanding, "status": status}, update_modified=False)
+
+	for d in frappe.db.sql(
+		"""select p.reference_document_type, p.reference_document, group_concat(concat(p.parent, ' (', p.amount, ')') separator ', ') as statements
+		from `tabFull and Final Outstanding Statement` p
+		join `tabFull and Final Statement` f on f.name = p.parent
+		where f.docstatus < 2 and p.reference_document_type in ('Gratuity', 'Leave Encashment') and ifnull(p.reference_document, '') != ''
+		group by p.reference_document_type, p.reference_document having count(distinct p.parent) > 1""",
+		as_dict=True,
+	):
+		print(f"CHECK: {d.reference_document_type} {d.reference_document} is in more than one statement: {d.statements}. Cancel the wrong one.")
+
+	if apply:
+		frappe.db.commit()
+		print(f"{changes} statement(s) updated")
+	else:
+		print(f"{changes} statement(s) would be updated. Dry run: nothing changed; run with apply 1.")
 
 
 def update_linked_payable_documents(doc):

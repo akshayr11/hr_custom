@@ -48,6 +48,7 @@ doctype_js = {
 	"Service Request": "public/js/service_request.js",
 	"Gratuity": "public/js/gratuity.js",
 	"Job Requisition": "public/js/job_requisition.js",
+	"Job Offer": "public/js/job_offer.js",
 	"Employee": "public/js/employee.js",
 	"Employee Promotion": "public/js/employee_promotion.js",
 	"Loan Repayment Schedule": "public/js/loan_repayment_schedule.js",

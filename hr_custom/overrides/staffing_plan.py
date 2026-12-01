@@ -123,13 +123,56 @@ def get_staffing_plan_fields(meta):
 	return [df.fieldname for df in meta.fields if df.fieldtype == "Link" and df.options == "Staffing Plan"]
 
 
+def get_hire_staffing_plan(job_applicant=None, job_opening=None, company=None, designation=None):
+	"""(non_budgeted, staffing plan) of a hire: the Job Opening's plan, else its requisition's, else
+	the active plan of the designation; none when the requisition is not budgeted."""
+	if not job_opening and job_applicant:
+		job_opening = frappe.db.get_value("Job Applicant", job_applicant, "job_title")
+	opening = (
+		frappe.db.get_value(
+			"Job Opening", job_opening, ["staffing_plan", "job_requisition", "company", "designation"], as_dict=True
+		)
+		if job_opening
+		else None
+	) or frappe._dict()
+	requisition = get_current_requisition(opening.get("job_requisition"))
+	if requisition and is_non_budgeted_requisition(requisition):
+		return True, None
+
+	company = company or opening.company
+	designation = designation or opening.designation
+	plan = opening.staffing_plan
+	if not plan and requisition and has_staffing_plan_link(frappe.get_meta("Job Requisition")):
+		plan = frappe.db.get_value("Job Requisition", requisition, "staffing_plan")
+	if not plan and company and designation:
+		detail = get_staffing_plan_detail(company, designation, today())
+		plan = detail.name if detail else None
+	return False, plan
+
+
+@frappe.whitelist()
+def get_offer_staffing_plan(job_applicant=None, company=None, designation=None):
+	"""Job Offer form: the Staffing Plan to fill in (none for a non-budgeted hire)."""
+	frappe.has_permission("Job Offer", "read", throw=True)
+	non_budgeted, plan = get_hire_staffing_plan(job_applicant, company=company, designation=designation)
+	return {"non_budgeted": non_budgeted, "staffing_plan": plan}
+
+
 class JobOfferMixin:
 	def validate(self):
+		fields = get_staffing_plan_fields(self.meta)
+		if fields:
+			non_budgeted, plan = get_hire_staffing_plan(
+				self.job_applicant, company=self.company, designation=self.designation
+			)
+			for fieldname in fields:
+				if non_budgeted:
+					# not budgeted: no Staffing Plan, however it was filled (client script, fetch, by hand)
+					self.set(fieldname, None)
+				elif not self.get(fieldname) and plan:
+					# budgeted: the opening's / requisition's plan
+					self.set(fieldname, plan)
 		super().validate()
-		if is_non_budgeted_hire(self.job_applicant):
-			# not budgeted: no Staffing Plan, however it was filled (client script, fetch, by hand)
-			for fieldname in get_staffing_plan_fields(self.meta):
-				self.set(fieldname, None)
 
 	def validate_vacancies(self):
 		if is_non_budgeted_hire(self.job_applicant):
@@ -153,19 +196,28 @@ def validate_requisition_staffing_plan(doc):
 	if not is_budgeted(doc):
 		doc.staffing_plan = None
 		return
+	if doc.staffing_plan and not get_plan_row(doc.staffing_plan, doc.company, doc.designation):
+		doc.staffing_plan = None  # chosen for another designation / company, or cancelled
 	if not is_approved(doc) or doc.get("status") in RELEASED_STATUSES:
+		if not doc.staffing_plan:
+			# shown from the start; checked against its vacancies / budget on approval
+			plan = get_staffing_plan_detail(doc.company, doc.designation, doc.get("posting_date") or today())
+			doc.staffing_plan = plan.name if plan else None
 		return
 
 	before = doc.get_doc_before_save()
 	changed = not before or not is_approved(before) or not doc.staffing_plan or any(
-		doc.get(f) != before.get(f) for f in ("designation", "company", "no_of_positions", "expected_compensation")
+		doc.get(f) != before.get(f)
+		for f in ("designation", "company", "no_of_positions", "expected_compensation", "staffing_plan")
 	)
 	if changed:
 		check_staffing_plan(doc)
 
 
 def check_staffing_plan(doc):
-	plan = get_staffing_plan_detail(doc.company, doc.designation, doc.get("posting_date") or today())
+	plan = (doc.staffing_plan and get_plan_row(doc.staffing_plan, doc.company, doc.designation)) or (
+		get_staffing_plan_detail(doc.company, doc.designation, doc.get("posting_date") or today())
+	)
 	if not plan:
 		frappe.throw(
 			_("No active Staffing Plan has {0} for {1}. Add it to the Staffing Plan, or set the requisition as not budgeted.").format(
@@ -206,6 +258,30 @@ def check_staffing_plan(doc):
 		doc.staffing_plan_vacancies_left = vacancies_left - positions
 	if doc.meta.has_field("staffing_plan_budget_left"):
 		doc.staffing_plan_budget_left = budget_left - cost if flt(plan.total_estimated_cost) else 0
+
+
+def get_plan_row(staffing_plan, company, designation):
+	"""The designation's row of the given submitted Staffing Plan (of the company or a parent company)."""
+	if not staffing_plan or not designation:
+		return None
+	plan = frappe.db.get_value("Staffing Plan", staffing_plan, ["docstatus", "company"], as_dict=True)
+	if not plan or plan.docstatus != 1:
+		return None
+	companies, c = set(), company
+	while c and c not in companies:
+		companies.add(c)
+		c = frappe.get_cached_value("Company", c, "parent_company")
+	if company and plan.company not in companies:
+		return None
+	row = frappe.db.get_value(
+		"Staffing Plan Detail",
+		{"parent": staffing_plan, "parenttype": "Staffing Plan", "designation": designation},
+		["vacancies", "total_estimated_cost", "estimated_cost_per_position"],
+		as_dict=True,
+	)
+	if row:
+		row.name = staffing_plan
+	return row
 
 
 def get_staffing_plan_detail(company, designation, date):
@@ -311,3 +387,65 @@ def make_fields():
 	if missing:
 		create_custom_fields({"Job Requisition": missing}, update=True)
 	print("Added:", ", ".join(df["fieldname"] for df in missing) or "nothing (all fields exist)")
+
+
+def link_existing_staffing_plans(apply=0):
+	"""One-off for records made before the plans were linked automatically. Dry run by default:
+	    bench --site <site> execute hr_custom.overrides.staffing_plan.link_existing_staffing_plans
+	    bench --site <site> execute hr_custom.overrides.staffing_plan.link_existing_staffing_plans --kwargs "{'apply': 1}"
+	- approved budgeted Job Requisitions without a plan: the active plan of the designation;
+	- Job Openings of budgeted requisitions without a plan: the requisition's plan;
+	- Job Offers (not cancelled) of budgeted hires with an empty plan: the opening's plan."""
+	apply = cint(apply)
+	changes = 0
+	jr_meta = frappe.get_meta("Job Requisition")
+	if has_staffing_plan_link(jr_meta) and get_fields(jr_meta)[0]:
+		for d in frappe.get_all(
+			"Job Requisition",
+			filters={"staffing_plan": ("is", "not set"), "docstatus": ("<", 2)},
+			fields=["name", "company", "designation", "posting_date", "status"],
+		):
+			doc = frappe.get_doc("Job Requisition", d.name)
+			if not is_budgeted(doc) or not is_approved(doc) or doc.get("status") in RELEASED_STATUSES:
+				continue
+			plan = get_staffing_plan_detail(d.company, d.designation, d.posting_date or today())
+			print(f"Job Requisition {d.name} ({d.designation}): staffing plan -> {plan.name if plan else 'NONE ACTIVE, add the designation to a Staffing Plan'}")
+			if plan:
+				changes += 1
+				if apply:
+					frappe.db.set_value("Job Requisition", d.name, "staffing_plan", plan.name, update_modified=False)
+
+	for d in frappe.get_all(
+		"Job Opening",
+		filters={"staffing_plan": ("is", "not set"), "job_requisition": ("is", "set")},
+		fields=["name", "job_requisition", "company", "designation"],
+	):
+		if not is_budgeted_requisition(d.job_requisition):
+			continue
+		plan = get_requisition_staffing_plan(get_current_requisition(d.job_requisition), d.company, d.designation)
+		print(f"Job Opening {d.name} ({d.designation}): staffing plan -> {plan or 'NONE ACTIVE'}")
+		if plan:
+			changes += 1
+			if apply:
+				frappe.db.set_value("Job Opening", d.name, "staffing_plan", plan, update_modified=False)
+
+	fields = get_staffing_plan_fields(frappe.get_meta("Job Offer"))
+	for fieldname in fields:
+		for d in frappe.get_all(
+			"Job Offer",
+			filters={fieldname: ("is", "not set"), "docstatus": ("<", 2)},
+			fields=["name", "job_applicant", "company", "designation"],
+		):
+			non_budgeted, plan = get_hire_staffing_plan(d.job_applicant, company=d.company, designation=d.designation)
+			if non_budgeted or not plan:
+				continue
+			print(f"Job Offer {d.name} ({d.designation}): {fieldname} -> {plan}")
+			changes += 1
+			if apply:
+				frappe.db.set_value("Job Offer", d.name, fieldname, plan, update_modified=False)
+
+	if apply:
+		frappe.db.commit()
+		print(f"{changes} record(s) linked")
+	else:
+		print(f"{changes} record(s) would be linked. Dry run: nothing changed; run with apply 1 to link them.")

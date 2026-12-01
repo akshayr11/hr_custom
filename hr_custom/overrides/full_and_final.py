@@ -31,6 +31,7 @@ FNF = "Full and Final Statement"
 
 def validate(doc, method=None):
 	"""Full and Final Statement validate."""
+	validate_payables_not_in_other_statements(doc)
 	if doc.docstatus != 0:
 		set_payable_total(doc)  # HRMS works the totals out again on submit
 		return
@@ -38,6 +39,35 @@ def validate(doc, method=None):
 	if doc.meta.has_field("gratuity_instalments"):
 		set_gratuity_instalments(doc)
 	set_payable_total(doc)
+
+
+def validate_payables_not_in_other_statements(doc):
+	"""A Gratuity / Leave Encashment is settled by one statement only (e.g. HR-GRA-PAY-00012 was in
+	two statements, for 608.219 and 100)."""
+	for row in doc.get("payables") or []:
+		if row.reference_document_type not in ("Gratuity", "Leave Encashment") or not row.reference_document:
+			continue
+		other = frappe.db.get_value(
+			"Full and Final Outstanding Statement",
+			{
+				"parenttype": "Full and Final Statement",
+				"reference_document_type": row.reference_document_type,
+				"reference_document": row.reference_document,
+				"parent": ("!=", doc.name),
+				"docstatus": ("<", 2),
+			},
+			"parent",
+		)
+		if other:
+			frappe.throw(
+				_("Row {0}: {1} {2} is already in Full and Final Statement {3}. Cancel or delete that statement, or remove the row.").format(
+					row.idx,
+					_(row.reference_document_type),
+					frappe.bold(row.reference_document),
+					frappe.utils.get_link_to_form("Full and Final Statement", other),
+				),
+				title=_("Already Settled"),
+			)
 
 
 def set_payable_total(doc):
