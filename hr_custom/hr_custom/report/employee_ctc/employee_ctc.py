@@ -14,8 +14,9 @@ slips of the month.
     end of the previous month, with the EOS Statement calculation on the full month basic).
   - Leave Salary: full month basic (or gross) / 30 x leave days per year / 12.
   - Visa Cost: the employee's visa cost for 2 years (Employee, Salary tab) / 24.
-  - Medical Insurance Cost: the employee's yearly insurance cost for the family (Employee,
-    Insurance tab: its total, else the sum of its insurance table) / 12.
+  - Medical Insurance Cost: the employee's yearly insurance cost for the family / 12: an Employee
+    insurance total / table if the site has one, else the members' Cost of the employee's
+    Approved Insurance Card Requests (Facility; each member once, from the latest request).
   - GSM: the credit limit of the employee's GSM Number(s).
   - The others: 0.
   The Employee / GSM Number fields are the site's own, found by their labels (get_employee_costs).
@@ -60,6 +61,7 @@ DEFAULT_SLIP_COLUMN = {"Employee Contr PASI": "PASI", "Security Fund": "Sec Fund
 DAYS_IN_MONTH = 30
 VISA_MONTHS = 24  # the visa cost on the Employee is for 2 years
 INSURANCE_MONTHS = 12  # the insurance cost on the Employee is for the year
+INSURANCE_REQUEST = "Insurance Card Request"  # Facility app: the Employee Insurance tab
 GSM_DOCTYPE = "GSM Number"
 # GSM Numbers in these statuses are not charged
 GSM_CLOSED_STATUSES = ("inactive", "closed", "cancelled", "disconnected", "returned", "terminated", "suspended")
@@ -350,6 +352,8 @@ def get_employee_cost_fields():
 			if amount:
 				fields["Medical Insurance Cost"] = ("table", (df.options, df.fieldname, amount.fieldname), INSURANCE_MONTHS)
 				break
+	if "Medical Insurance Cost" not in fields and frappe.db.exists("DocType", INSURANCE_REQUEST):
+		fields["Medical Insurance Cost"] = ("insurance_request", INSURANCE_REQUEST, INSURANCE_MONTHS)
 
 	if frappe.db.exists("DocType", GSM_DOCTYPE):
 		gsm = frappe.get_meta(GSM_DOCTYPE)
@@ -381,6 +385,8 @@ def get_employee_costs(employees):
 				as_list=True,
 			):
 				values[d[0]] = flt(values.get(d[0])) + flt(d[1])
+		elif source == "insurance_request":
+			values = get_insurance_card_costs(employees)
 		else:  # gsm
 			employee_field, limit_field = spec
 			meta = frappe.get_meta(GSM_DOCTYPE)
@@ -398,6 +404,36 @@ def get_employee_costs(employees):
 			if employee in costs and flt(value):
 				costs[employee][column] = flt(value) / months
 	return costs
+
+
+def get_insurance_card_costs(employees):
+	"""{employee: yearly cost}: the members of the employee's Approved Insurance Card Requests
+	(Employee Insurance tab), each member (relation + name) once, from their latest request."""
+	meta = frappe.get_meta(INSURANCE_REQUEST)
+	table = next((df for df in meta.get_table_fields()), None)
+	if not table or not meta.has_field("employee"):
+		return {}
+	child = frappe.get_meta(table.options)
+	cost = next((f for f in ("cost", "premium", "amount") if child.has_field(f)), None)
+	if not cost:
+		return {}
+	filters = {"employee": ("in", employees), "docstatus": ("<", 2)}
+	if meta.has_field("status"):
+		filters["status"] = "Approved"
+	members = {}  # (employee, relation, name) -> cost; later requests replace earlier ones
+	for request in frappe.get_all(INSURANCE_REQUEST, filters=filters, fields=["name", "employee"], order_by="creation asc"):
+		for m in frappe.get_all(
+			table.options,
+			filters={"parenttype": INSURANCE_REQUEST, "parent": request.name},
+			fields=[cost] + [f for f in ("relation", "member_name") if child.has_field(f)],
+			order_by="idx asc",
+		):
+			key = (request.employee, (m.get("relation") or "").lower(), (m.get("member_name") or "").strip().lower())
+			members[key] = flt(m.get(cost))
+	values = {}
+	for (employee, _relation, _name), amount in members.items():
+		values[employee] = flt(values.get(employee)) + amount
+	return values
 
 
 @frappe.whitelist()
