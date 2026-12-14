@@ -449,3 +449,35 @@ def link_existing_staffing_plans(apply=0):
 		print(f"{changes} record(s) linked")
 	else:
 		print(f"{changes} record(s) would be linked. Dry run: nothing changed; run with apply 1 to link them.")
+
+
+# oerp_overtime (another team's app) checks every Job Offer against the Job Opening's Staffing Plan
+# (doc_events validate / on_update in oerp_overtime.doctype_functions.job_offer) and stops with
+# "Job Opening ... is not linked to a Staffing Plan" for non-budgeted hires. Without changing that
+# app, its two staffing plan functions are wrapped here to skip non-budgeted hires (the salary
+# totals are still calculated). Frappe looks a doc_event handler up by name each time it runs it,
+# and this module is loaded with the Job Offer controller (JobOfferMixin), before any doc_event.
+def _skip_for_non_budgeted(fn):
+	def wrapper(doc, *args, **kwargs):
+		if is_non_budgeted_hire(doc.get("job_applicant")):
+			return None
+		return fn(doc, *args, **kwargs)
+
+	wrapper._hr_custom_original = fn
+	wrapper.__name__ = fn.__name__
+	wrapper.__doc__ = fn.__doc__
+	return wrapper
+
+
+def _wrap_oerp_overtime_job_offer():
+	try:
+		from oerp_overtime.doctype_functions import job_offer
+	except ImportError:
+		return
+	for name in ("validate_salary_against_staffing_plan", "update_staffing_plan_cost"):
+		fn = getattr(job_offer, name, None)
+		if callable(fn) and not hasattr(fn, "_hr_custom_original"):
+			setattr(job_offer, name, _skip_for_non_budgeted(fn))
+
+
+_wrap_oerp_overtime_job_offer()
