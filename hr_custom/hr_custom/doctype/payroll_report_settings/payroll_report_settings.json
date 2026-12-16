@@ -4,7 +4,10 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "components"
+  "components",
+  "register_section",
+  "register_leave_types",
+  "department_wise_cost_centers"
  ],
  "fields": [
   {
@@ -12,12 +15,31 @@
    "fieldtype": "Table",
    "options": "Payroll Report Component",
    "label": "Component Mapping",
-   "description": "Which report column each salary component goes to in 'Payroll Additions and Deductions'. Components not listed are mapped automatically by their name (e.g. PASI, Social Security, Airfare, Overtime, Leave Encashment, Arrear, Claim)."
+   "description": "Report column for each salary component. 'Report Column' is for 'Payroll Additions and Deductions', 'Register Column' for 'Locationwise Payroll Register'. Components not listed are mapped automatically by their name (e.g. Basic, HRA/Accommodation, Transport, Desert, Cola/Living, Airfare, Overtime, PASI, Social Security, Housing Loan, Advance)."
+  },
+  {
+   "fieldname": "register_section",
+   "fieldtype": "Section Break",
+   "label": "Locationwise Payroll Register"
+  },
+  {
+   "fieldname": "register_leave_types",
+   "fieldtype": "Table",
+   "options": "Payroll Register Leave Type",
+   "label": "Leave Day Columns",
+   "description": "Day column for each leave type. Not listed: Leave Without Pay types go to Unpd LV, names with 'Annual'/'Privilege' to AL Days, 'Sick' to Sick Days, any other leave to EL Days."
+  },
+  {
+   "fieldname": "department_wise_cost_centers",
+   "fieldtype": "Table MultiSelect",
+   "options": "Payroll Register Cost Center",
+   "label": "Department-wise Cost Centers",
+   "description": "Cost centers (e.g. Head Office) whose employees are grouped by department. If empty, cost centers named 'Head Office ...' are used."
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-10-15 11:00:00.000000",
+ "modified": "2026-12-16 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hr Custom",
  "name": "Payroll Report Settings",

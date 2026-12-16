@@ -6,7 +6,8 @@
  "engine": "InnoDB",
  "field_order": [
   "salary_component",
-  "report_column"
+  "report_column",
+  "register_column"
  ],
  "fields": [
   {
@@ -16,21 +17,31 @@
    "label": "Salary Component",
    "reqd": 1,
    "in_list_view": 1,
-   "columns": 5
+   "columns": 4
   },
   {
    "fieldname": "report_column",
    "fieldtype": "Select",
-   "options": "Basic Salary\nFixed Allowance\nAirfare\nOvertime\nOther Additions\nLeave Salary\nIncrement\nClaim Amount\nLeave Deduction\nAttendance Deduction\nInstallment\nWarning Deduction\nOther Deductions\nPASI\nSec Fund",
+   "options": "\nBasic Salary\nFixed Allowance\nAirfare\nOvertime\nOther Additions\nLeave Salary\nIncrement\nClaim Amount\nLeave Deduction\nAttendance Deduction\nInstallment\nWarning Deduction\nOther Deductions\nPASI\nSec Fund",
    "label": "Report Column",
-   "reqd": 1,
+   "reqd": 0,
    "in_list_view": 1,
-   "columns": 5
+   "columns": 3,
+   "description": "Column in 'Payroll Additions and Deductions'"
+  },
+  {
+   "fieldname": "register_column",
+   "fieldtype": "Select",
+   "options": "\nBasic\nHRA\nFood\nTransport\nDesert\nLiving\nOther\nSpl\nAir Fare\nOT\nPASI\nSec Fund\nHouse Loan\nAdv. Salary\nLeave Ded\nOth Ded",
+   "label": "Register Column",
+   "in_list_view": 1,
+   "columns": 3,
+   "description": "Column in 'Locationwise Payroll Register'"
   }
  ],
  "istable": 1,
  "links": [],
- "modified": "2026-10-15 11:00:00.000000",
+ "modified": "2026-12-16 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "Hr Custom",
  "name": "Payroll Report Component",
