@@ -1,0 +1,93 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "autoname": "field:area_name_en",
+ "creation": "2026-12-03 11:16:22.328306",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "lcc_area_id",
+  "operator_id",
+  "area_code",
+  "area_name_en",
+  "area_name_ar",
+  "block_reference",
+  "governorate_coverage",
+  "active"
+ ],
+ "fields": [
+  {
+   "fieldname": "lcc_area_id",
+   "fieldtype": "Data",
+   "label": "LCC Area Id"
+  },
+  {
+   "fieldname": "operator_id",
+   "fieldtype": "Select",
+   "label": "Operator Id",
+   "options": "1\n2\n3\n4\n5"
+  },
+  {
+   "fieldname": "area_code",
+   "fieldtype": "Data",
+   "label": "Area Code"
+  },
+  {
+   "fieldname": "area_name_en",
+   "fieldtype": "Data",
+   "label": "Area Name En",
+   "unique": 1
+  },
+  {
+   "fieldname": "area_name_ar",
+   "fieldtype": "Data",
+   "label": "Area Name AR"
+  },
+  {
+   "fieldname": "block_reference",
+   "fieldtype": "Data",
+   "label": "Block Reference"
+  },
+  {
+   "default": "0",
+   "fieldname": "active",
+   "fieldtype": "Check",
+   "label": "Active"
+  },
+  {
+   "fieldname": "governorate_coverage",
+   "fieldtype": "Table",
+   "label": "Governorate Coverage",
+   "options": "Governorate Coverage"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-03 15:51:26.632882",
+ "modified_by": "Administrator",
+ "module": "Hr Custom",
+ "name": "LCC Area or Concession Block",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

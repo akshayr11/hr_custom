@@ -9,6 +9,7 @@
  "field_order": [
   "employee",
   "employee_name",
+  "employee_name_arabic",
   "designation",
   "department",
   "column_break_twza",
@@ -20,10 +21,12 @@
   "letter_date",
   "currency",
   "total_allowances",
+  "gratuity_record",
   "column_break_zkyp",
   "reference_number",
   "monthly_basic_salary",
   "gross_monthly_salary",
+  "gratuity_amount",
   "section_break_ypur",
   "salary_details"
  ],
@@ -133,12 +136,28 @@
    "fieldtype": "Table",
    "label": "Salary Details",
    "options": "Salary Transfer Letter Item"
+  },
+  {
+   "fieldname": "employee_name_arabic",
+   "fieldtype": "Data",
+   "label": "Employee Name (Arabic)"
+  },
+  {
+   "fieldname": "gratuity_record",
+   "fieldtype": "Link",
+   "label": "Gratuity Record",
+   "options": "Gratuity"
+  },
+  {
+   "fieldname": "gratuity_amount",
+   "fieldtype": "Currency",
+   "label": "Gratuity Amount"
   }
  ],
  "grid_page_length": 50,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-11-26 14:47:11.275518",
+ "modified": "2026-11-30 14:54:55.860232",
  "modified_by": "Administrator",
  "module": "Hr Custom",
  "name": "Salary Transfer Letter",

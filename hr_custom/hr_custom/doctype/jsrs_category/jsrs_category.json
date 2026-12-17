@@ -1,0 +1,74 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "autoname": "field:categoryname",
+ "creation": "2026-12-03 11:22:43.898664",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "categoryid",
+  "categorytype",
+  "categoryname",
+  "description",
+  "is_active"
+ ],
+ "fields": [
+  {
+   "fieldname": "categoryid",
+   "fieldtype": "Data",
+   "label": "CategoryID"
+  },
+  {
+   "fieldname": "categorytype",
+   "fieldtype": "Select",
+   "label": "CategoryType",
+   "options": "Entity Type\nIndustry Sector\nSME Classification"
+  },
+  {
+   "fieldname": "categoryname",
+   "fieldtype": "Data",
+   "label": "CategoryName",
+   "unique": 1
+  },
+  {
+   "fieldname": "description",
+   "fieldtype": "Small Text",
+   "label": "Description"
+  },
+  {
+   "default": "0",
+   "fieldname": "is_active",
+   "fieldtype": "Check",
+   "label": "Is active"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "links": [],
+ "modified": "2026-12-03 14:14:34.023530",
+ "modified_by": "Administrator",
+ "module": "Hr Custom",
+ "name": "JSRS Category",
+ "naming_rule": "By fieldname",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}

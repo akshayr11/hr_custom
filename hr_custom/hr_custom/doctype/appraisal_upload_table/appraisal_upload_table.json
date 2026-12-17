@@ -1,0 +1,88 @@
+{
+ "actions": [],
+ "allow_bulk_edit": 1,
+ "allow_rename": 1,
+ "creation": "2026-12-08 15:48:32.676734",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "employee_no",
+  "employee_name",
+  "appraiser_1",
+  "appraiser_1_name",
+  "appraiser_2",
+  "appraiser_2_name",
+  "appraiser_3",
+  "appraiser_3_name"
+ ],
+ "fields": [
+  {
+   "fieldname": "employee_no",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Employee No",
+   "options": "Employee"
+  },
+  {
+   "fieldname": "employee_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Employee Name"
+  },
+  {
+   "fieldname": "appraiser_1",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Appraiser 1",
+   "options": "Employee"
+  },
+  {
+   "fieldname": "appraiser_1_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Appraiser 1 Name"
+  },
+  {
+   "fieldname": "appraiser_2",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Appraiser 2",
+   "options": "Employee"
+  },
+  {
+   "fieldname": "appraiser_2_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Appraiser 2 Name"
+  },
+  {
+   "fieldname": "appraiser_3",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Appraiser 3",
+   "options": "Employee"
+  },
+  {
+   "fieldname": "appraiser_3_name",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "label": "Appraiser 3 Name"
+  }
+ ],
+ "grid_page_length": 50,
+ "index_web_pages_for_search": 1,
+ "istable": 1,
+ "links": [],
+ "modified": "2026-12-08 16:24:00.880377",
+ "modified_by": "Administrator",
+ "module": "Hr Custom",
+ "name": "Appraisal Upload table",
+ "owner": "Administrator",
+ "permissions": [],
+ "row_format": "Dynamic",
+ "rows_threshold_for_grid_search": 20,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": []
+}
