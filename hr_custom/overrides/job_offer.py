@@ -123,13 +123,23 @@ def make_leave_policy_assignment(employee, leave_policy):
 	leave_period = frappe.db.get_value(
 		"Leave Period",
 		{"company": employee.company, "is_active": 1, "from_date": ("<=", doj), "to_date": (">=", doj)},
-		["name", "to_date"],
+		["name", "from_date", "to_date"],
 		as_dict=True,
 	)
-	# allocation runs from joining to the end of the leave period (or 12 months when there is none)
-	assignment.assignment_based_on = "Joining Date"
-	assignment.effective_from = doj
-	assignment.effective_to = leave_period.to_date if leave_period else get_last_day(add_months(doj, 12))
+	if leave_period:
+		# the whole leave period: HRMS pro-rates each leave type for the days from joining to its
+		# end (joining on 16 Dec of a calendar-year period -> 16/365 of the annual allocation).
+		# Starting the assignment on the joining date instead gives the full year's leave for the
+		# few days left, which HRMS rejects as Over Allocation.
+		assignment.assignment_based_on = "Leave Period"
+		assignment.leave_period = leave_period.name
+		assignment.effective_from = leave_period.from_date
+		assignment.effective_to = leave_period.to_date
+	else:
+		# no leave period: 12 months from joining
+		assignment.assignment_based_on = "Joining Date"
+		assignment.effective_from = doj
+		assignment.effective_to = get_last_day(add_months(doj, 12))
 
 	assignment.insert()
 	assignment.submit()
